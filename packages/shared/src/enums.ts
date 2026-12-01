@@ -1,0 +1,97 @@
+export enum UserRole {
+  ARTIST = 'ARTIST',
+  CUSTOMER = 'CUSTOMER',
+  ADMIN = 'ADMIN',
+}
+
+export enum KycStatus {
+  PENDING = 'PENDING',
+  UNDER_REVIEW = 'UNDER_REVIEW',
+  APPROVED = 'APPROVED',
+  REJECTED = 'REJECTED',
+}
+
+export enum TaxonomyAxis {
+  MOVEMENT = 'MOVEMENT',
+  MEDIUM = 'MEDIUM',
+  SUBJECT = 'SUBJECT',
+}
+
+export enum PricingMode {
+  FIXED = 'FIXED',
+  VARIABLE = 'VARIABLE',
+}
+
+export enum ArtworkStatus {
+  DRAFT = 'DRAFT',
+  PENDING_REVIEW = 'PENDING_REVIEW',
+  AVAILABLE = 'AVAILABLE',
+  RESERVED = 'RESERVED',
+  IN_AUCTION = 'IN_AUCTION',
+  SOLD = 'SOLD',
+  ARCHIVED = 'ARCHIVED',
+}
+
+export enum ArtworkOrientation {
+  LANDSCAPE = 'LANDSCAPE',
+  PORTRAIT = 'PORTRAIT',
+  SQUARE = 'SQUARE',
+  PANORAMIC = 'PANORAMIC',
+}
+
+export enum BidOfferType {
+  AUCTION = 'AUCTION',
+  OFFER = 'OFFER',
+}
+
+export enum BidOfferStatus {
+  ACTIVE = 'ACTIVE',
+  OUTBID = 'OUTBID',
+  ACCEPTED = 'ACCEPTED',
+  COUNTERED = 'COUNTERED',
+  DECLINED = 'DECLINED',
+  WON = 'WON',
+  EXPIRED = 'EXPIRED',
+}
+
+export enum GalleryVisibility {
+  PRIVATE = 'PRIVATE',
+  SHARED = 'SHARED',
+}
+
+export enum OrderStatus {
+  PENDING_PAYMENT = 'PENDING_PAYMENT',
+  PAID = 'PAID',
+  PROCESSING = 'PROCESSING',
+  SHIPPED = 'SHIPPED',
+  DELIVERED = 'DELIVERED',
+  CANCELLED = 'CANCELLED',
+  DISPUTED = 'DISPUTED',
+}
+
+export enum PaymentStatus {
+  PENDING = 'PENDING',
+  REQUIRES_ACTION = 'REQUIRES_ACTION',
+  PAID = 'PAID',
+  ESCROW_HELD = 'ESCROW_HELD',
+  RELEASED = 'RELEASED',
+  REFUNDED = 'REFUNDED',
+  FAILED = 'FAILED',
+}
+
+export enum ShippingStatus {
+  PENDING_PACKING = 'PENDING_PACKING',
+  LABEL_CREATED = 'LABEL_CREATED',
+  IN_TRANSIT = 'IN_TRANSIT',
+  OUT_FOR_DELIVERY = 'OUT_FOR_DELIVERY',
+  DELIVERED = 'DELIVERED',
+  DISPUTED = 'DISPUTED',
+}
+
+export enum DisputeStatus {
+  OPEN = 'OPEN',
+  UNDER_INVESTIGATION = 'UNDER_INVESTIGATION',
+  RESOLVED_REFUND = 'RESOLVED_REFUND',
+  RESOLVED_RELEASE = 'RESOLVED_RELEASE',
+  CLOSED = 'CLOSED',
+}

@@ -1,0 +1,522 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================================
+// Domain Enums (aligned with @art-gallery/shared)
+// ============================================================================
+
+enum UserRole {
+  ARTIST
+  CUSTOMER
+  ADMIN
+}
+
+enum KycStatus {
+  PENDING
+  UNDER_REVIEW
+  APPROVED
+  REJECTED
+}
+
+enum TaxonomyAxis {
+  MOVEMENT
+  MEDIUM
+  SUBJECT
+}
+
+enum PricingMode {
+  FIXED
+  VARIABLE
+}
+
+enum ArtworkStatus {
+  DRAFT
+  PENDING_REVIEW
+  AVAILABLE
+  RESERVED
+  IN_AUCTION
+  SOLD
+  ARCHIVED
+}
+
+enum ArtworkOrientation {
+  LANDSCAPE
+  PORTRAIT
+  SQUARE
+  PANORAMIC
+}
+
+enum BidOfferType {
+  AUCTION
+  OFFER
+}
+
+enum BidOfferStatus {
+  ACTIVE
+  OUTBID
+  ACCEPTED
+  COUNTERED
+  DECLINED
+  WON
+  EXPIRED
+}
+
+enum GalleryVisibility {
+  PRIVATE
+  SHARED
+}
+
+enum OrderStatus {
+  PENDING_PAYMENT
+  PAID
+  PROCESSING
+  SHIPPED
+  DELIVERED
+  CANCELLED
+  DISPUTED
+}
+
+enum PaymentStatus {
+  PENDING
+  REQUIRES_ACTION
+  PAID
+  ESCROW_HELD
+  RELEASED
+  REFUNDED
+  FAILED
+}
+
+enum ShippingStatus {
+  PENDING_PACKING
+  LABEL_CREATED
+  IN_TRANSIT
+  OUT_FOR_DELIVERY
+  DELIVERED
+  DISPUTED
+}
+
+enum DisputeStatus {
+  OPEN
+  UNDER_INVESTIGATION
+  RESOLVED_REFUND
+  RESOLVED_RELEASE
+  CLOSED
+}
+
+// ============================================================================
+// Core Identity & Address Models
+// ============================================================================
+
+model User {
+  userId           String    @id @default(uuid()) @map("user_id") @db.Uuid
+  role             UserRole  @default(CUSTOMER) @map("role")
+  email            String    @unique @map("email")
+  passwordHash     String?   @map("password_hash")
+  fullName         String    @map("full_name")
+  avatarUrl        String?   @map("avatar_url")
+  kycStatus        KycStatus @default(PENDING) @map("kyc_status")
+  payoutAccountId  String?   @map("payout_account_id")
+  artistBio        String?   @map("artist_bio")
+  portfolioUrls    String[]  @default([]) @map("portfolio_urls")
+  oauthProvider    String?   @map("oauth_provider")
+  oauthProviderId  String?   @map("oauth_provider_id")
+  refreshTokenHash String?   @map("refresh_token_hash")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  addresses           Address[]
+  artworks            Artwork[]         @relation("ArtistArtworks")
+  bidsOffers          BidOffer[]        @relation("CustomerBids")
+  customerGalleries   CustomerGallery[]
+  cartItems           CartItem[]
+  orders              Order[]           @relation("CustomerOrders")
+  soldOrderItems      OrderItem[]       @relation("ArtistOrderItems")
+  payments            Payment[]         @relation("CustomerPayments")
+  openedDisputes      Dispute[]         @relation("DisputeOpener")
+  resolvedDisputes    Dispute[]         @relation("DisputeResolver")
+  updatedSettings     PlatformSetting[] @relation("SettingUpdater")
+
+  @@index([role])
+  @@index([kycStatus])
+  @@index([oauthProvider, oauthProviderId])
+  @@map("users")
+}
+
+model Address {
+  addressId     String   @id @default(uuid()) @map("address_id") @db.Uuid
+  userId        String   @map("user_id") @db.Uuid
+  label         String   @default("Primary") @map("label")
+  recipientName String   @map("recipient_name")
+  line1         String   @map("line1")
+  line2         String?  @map("line2")
+  city          String   @map("city")
+  state         String   @map("state")
+  postalCode    String   @map("postal_code")
+  countryCode   String   @default("US") @map("country_code") @db.VarChar(2)
+  phone         String?  @map("phone")
+  isDefault     Boolean  @default(false) @map("is_default")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  user   User    @relation(fields: [userId], references: [userId], onDelete: Cascade)
+  orders Order[]
+
+  @@index([userId])
+  @@map("addresses")
+}
+
+// ============================================================================
+// Scientific Multi-Axial Category Tree (Self-Referencing)
+// ============================================================================
+
+model Category {
+  categoryId            String       @id @default(uuid()) @map("category_id") @db.Uuid
+  parentId              String?      @map("parent_id") @db.Uuid
+  name                  String       @map("name")
+  slug                  String       @unique @map("slug")
+  taxonomyAxis          TaxonomyAxis @map("taxonomy_axis")
+  description           String?      @map("description")
+  sortOrder             Int          @default(0) @map("sort_order")
+  commissionRatePercent Decimal?     @map("commission_rate_percent") @db.Decimal(5, 2)
+  createdAt             DateTime     @default(now()) @map("created_at")
+  updatedAt             DateTime     @updatedAt @map("updated_at")
+
+  parent            Category?         @relation("CategoryHierarchy", fields: [parentId], references: [categoryId], onDelete: SetNull)
+  children          Category[]        @relation("CategoryHierarchy")
+  primaryArtworks   Artwork[]         @relation("PrimaryArtworkCategory")
+  artworkCategories ArtworkCategory[]
+
+  @@index([parentId])
+  @@index([slug])
+  @@index([taxonomyAxis, parentId])
+  @@map("categories")
+}
+
+// ============================================================================
+// Artwork Catalog & Multi-Axial Categorization
+// ============================================================================
+
+model Artwork {
+  artworkId           String             @id @default(uuid()) @map("artwork_id") @db.Uuid
+  artistId            String             @map("artist_id") @db.Uuid
+  categoryId          String             @map("category_id") @db.Uuid
+  title               String             @map("title")
+  slug                String             @unique @map("slug")
+  description         String             @map("description")
+  medium              String             @map("medium")
+  substrate           String             @map("substrate")
+  dimensionsCm        String             @map("dimensions_cm")
+  widthCm             Decimal            @map("width_cm") @db.Decimal(8, 2)
+  heightCm            Decimal            @map("height_cm") @db.Decimal(8, 2)
+  depthCm             Decimal?           @map("depth_cm") @db.Decimal(8, 2)
+  orientation         ArtworkOrientation @map("orientation")
+  dominantColors      String[]           @default([]) @map("dominant_colors")
+  yearCreated         Int                @map("year_created")
+  editionInfo         String             @default("Unique Original") @map("edition_info")
+  provenance          String?            @map("provenance")
+  tags                String[]           @default([]) @map("tags")
+  pricingMode         PricingMode        @map("pricing_mode")
+  basePrice           Decimal            @map("base_price") @db.Decimal(12, 2)
+  reservePrice        Decimal?           @map("reserve_price") @db.Decimal(12, 2)
+  minBidIncrement     Decimal?           @map("min_bid_increment") @db.Decimal(12, 2)
+  currency            String             @default("USD") @map("currency") @db.VarChar(3)
+  status              ArtworkStatus      @default(PENDING_REVIEW) @map("status")
+  auctionStartAt      DateTime?          @map("auction_start_at")
+  auctionEndAt        DateTime?          @map("auction_end_at")
+  originalS3Key       String?            @map("original_s3_key")
+  thumbnailKey        String?            @map("thumbnail_key")
+  cardKey             String?            @map("card_key")
+  zoomPreviewKey      String?            @map("zoom_preview_key")
+  isWatermarked       Boolean            @default(true) @map("is_watermarked")
+  originalityApproved Boolean            @default(false) @map("originality_approved")
+  viewCount           Int                @default(0) @map("view_count")
+  createdAt           DateTime           @default(now()) @map("created_at")
+  updatedAt           DateTime           @updatedAt @map("updated_at")
+
+  artist            User              @relation("ArtistArtworks", fields: [artistId], references: [userId], onDelete: Restrict)
+  primaryCategory   Category          @relation("PrimaryArtworkCategory", fields: [categoryId], references: [categoryId], onDelete: Restrict)
+  artworkCategories ArtworkCategory[]
+  bidsOffers        BidOffer[]
+  galleryItems      GalleryItem[]
+  cartItems         CartItem[]
+  directOrders      Order[]           @relation("DirectOrderArtwork")
+  orderItems        OrderItem[]
+  payments          Payment[]
+
+  @@index([artistId])
+  @@index([categoryId])
+  @@index([status])
+  @@index([pricingMode])
+  @@index([auctionEndAt])
+  @@index([createdAt])
+  @@map("artworks")
+}
+
+model ArtworkCategory {
+  artworkId  String   @map("artwork_id") @db.Uuid
+  categoryId String   @map("category_id") @db.Uuid
+  assignedAt DateTime @default(now()) @map("assigned_at")
+
+  artwork  Artwork  @relation(fields: [artworkId], references: [artworkId], onDelete: Cascade)
+  category Category @relation(fields: [categoryId], references: [categoryId], onDelete: Cascade)
+
+  @@id([artworkId, categoryId])
+  @@index([artworkId])
+  @@index([categoryId])
+  @@map("artwork_categories")
+}
+
+// ============================================================================
+// Variable Pricing Ledger: Auctions & Binding Offers
+// ============================================================================
+
+model BidOffer {
+  bidId         String         @id @default(uuid()) @map("bid_id") @db.Uuid
+  artworkId     String         @map("artwork_id") @db.Uuid
+  customerId    String         @map("customer_id") @db.Uuid
+  amount        Decimal        @map("amount") @db.Decimal(12, 2)
+  type          BidOfferType   @map("type")
+  bidStatus     BidOfferStatus @default(ACTIVE) @map("bid_status")
+  parentOfferId String?        @map("parent_offer_id") @db.Uuid
+  message       String?        @map("message")
+  expiresAt     DateTime?      @map("expires_at")
+  createdAt     DateTime       @default(now()) @map("created_at")
+
+  artwork     Artwork    @relation(fields: [artworkId], references: [artworkId], onDelete: Cascade)
+  customer    User       @relation("CustomerBids", fields: [customerId], references: [userId], onDelete: Restrict)
+  parentOffer BidOffer?  @relation("OfferCounterChain", fields: [parentOfferId], references: [bidId], onDelete: SetNull)
+  counters    BidOffer[] @relation("OfferCounterChain")
+
+  @@index([artworkId])
+  @@index([customerId])
+  @@index([parentOfferId])
+  @@index([createdAt])
+  @@index([artworkId, createdAt])
+  @@map("bids_offers")
+}
+
+// ============================================================================
+// Personal Customer Galleries ("My Gallery")
+// ============================================================================
+
+model CustomerGallery {
+  galleryId   String            @id @default(uuid()) @map("gallery_id") @db.Uuid
+  customerId  String            @map("customer_id") @db.Uuid
+  galleryName String            @map("gallery_name")
+  description String?           @map("description")
+  visibility  GalleryVisibility @default(PRIVATE) @map("visibility")
+  shareToken  String            @unique @default(uuid()) @map("share_token")
+  createdAt   DateTime          @default(now()) @map("created_at")
+  updatedAt   DateTime          @updatedAt @map("updated_at")
+
+  customer User          @relation(fields: [customerId], references: [userId], onDelete: Cascade)
+  items    GalleryItem[]
+
+  @@index([customerId])
+  @@index([shareToken])
+  @@map("customer_galleries")
+}
+
+model GalleryItem {
+  galleryItemId String   @id @default(uuid()) @map("gallery_item_id") @db.Uuid
+  galleryId     String   @map("gallery_id") @db.Uuid
+  artworkId     String   @map("artwork_id") @db.Uuid
+  sortOrder     Int      @default(0) @map("sort_order")
+  notes         String?  @map("notes")
+  addedAt       DateTime @default(now()) @map("added_at")
+
+  gallery CustomerGallery @relation(fields: [galleryId], references: [galleryId], onDelete: Cascade)
+  artwork Artwork         @relation(fields: [artworkId], references: [artworkId], onDelete: Cascade)
+
+  @@unique([galleryId, artworkId])
+  @@index([galleryId])
+  @@index([artworkId])
+  @@map("gallery_items")
+}
+
+// ============================================================================
+// Shopping Cart, Orders, Split Commission Payments & Shipments
+// ============================================================================
+
+model CartItem {
+  cartItemId     String   @id @default(uuid()) @map("cart_item_id") @db.Uuid
+  customerId     String   @map("customer_id") @db.Uuid
+  artworkId      String   @map("artwork_id") @db.Uuid
+  includeFraming Boolean  @default(false) @map("include_framing")
+  includeCrating Boolean  @default(false) @map("include_crating")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  customer User    @relation(fields: [customerId], references: [userId], onDelete: Cascade)
+  artwork  Artwork @relation(fields: [artworkId], references: [artworkId], onDelete: Cascade)
+
+  @@unique([customerId, artworkId])
+  @@index([customerId])
+  @@index([artworkId])
+  @@map("cart_items")
+}
+
+model Order {
+  orderId                 String      @id @default(uuid()) @map("order_id") @db.Uuid
+  orderNumber             String      @unique @map("order_number")
+  customerId              String      @map("customer_id") @db.Uuid
+  artworkId               String?     @map("artwork_id") @db.Uuid
+  shippingAddressId       String?     @map("shipping_address_id") @db.Uuid
+  shippingAddressSnapshot Json?       @map("shipping_address_snapshot")
+  subtotalAmount          Decimal     @map("subtotal_amount") @db.Decimal(12, 2)
+  framingCratingFee       Decimal     @default(0) @map("framing_crating_fee") @db.Decimal(12, 2)
+  shippingAmount          Decimal     @default(0) @map("shipping_amount") @db.Decimal(12, 2)
+  totalAmount             Decimal     @map("total_amount") @db.Decimal(12, 2)
+  currency                String      @default("USD") @map("currency") @db.VarChar(3)
+  orderStatus             OrderStatus @default(PENDING_PAYMENT) @map("order_status")
+  reservationExpiresAt    DateTime?   @map("reservation_expires_at")
+  createdAt               DateTime    @default(now()) @map("created_at")
+  updatedAt               DateTime    @updatedAt @map("updated_at")
+
+  customer        User        @relation("CustomerOrders", fields: [customerId], references: [userId], onDelete: Restrict)
+  artwork         Artwork?    @relation("DirectOrderArtwork", fields: [artworkId], references: [artworkId], onDelete: Restrict)
+  shippingAddress Address?    @relation(fields: [shippingAddressId], references: [addressId], onDelete: SetNull)
+  items           OrderItem[]
+  payments        Payment[]
+  shipments       Shipment[]
+  disputes        Dispute[]
+
+  @@index([customerId])
+  @@index([artworkId])
+  @@index([shippingAddressId])
+  @@index([orderStatus])
+  @@index([createdAt])
+  @@map("orders")
+}
+
+model OrderItem {
+  orderItemId           String   @id @default(uuid()) @map("order_item_id") @db.Uuid
+  orderId               String   @map("order_id") @db.Uuid
+  artworkId             String   @map("artwork_id") @db.Uuid
+  artistId              String   @map("artist_id") @db.Uuid
+  unitPrice             Decimal  @map("unit_price") @db.Decimal(12, 2)
+  framingCratingFee     Decimal  @default(0) @map("framing_crating_fee") @db.Decimal(12, 2)
+  commissionRatePercent Decimal  @map("commission_rate_percent") @db.Decimal(5, 2)
+  platformFee           Decimal  @map("platform_fee") @db.Decimal(12, 2)
+  artistNet             Decimal  @map("artist_net") @db.Decimal(12, 2)
+  createdAt             DateTime @default(now()) @map("created_at")
+
+  order   Order   @relation(fields: [orderId], references: [orderId], onDelete: Cascade)
+  artwork Artwork @relation(fields: [artworkId], references: [artworkId], onDelete: Restrict)
+  artist  User    @relation("ArtistOrderItems", fields: [artistId], references: [userId], onDelete: Restrict)
+
+  @@index([orderId])
+  @@index([artworkId])
+  @@index([artistId])
+  @@map("order_items")
+}
+
+model Payment {
+  paymentId                String        @id @default(uuid()) @map("payment_id") @db.Uuid
+  orderId                  String        @map("order_id") @db.Uuid
+  customerId               String        @map("customer_id") @db.Uuid
+  artworkId                String?       @map("artwork_id") @db.Uuid
+  provider                 String        @map("provider")
+  providerPaymentIntentId  String?       @unique @map("provider_payment_intent_id")
+  providerWebhookEventId   String?       @unique @map("provider_webhook_event_id")
+  grossAmount              Decimal       @map("gross_amount") @db.Decimal(12, 2)
+  platformFee              Decimal       @map("platform_fee") @db.Decimal(12, 2)
+  gatewayFee               Decimal       @default(0) @map("gateway_fee") @db.Decimal(12, 2)
+  artistNet                Decimal       @map("artist_net") @db.Decimal(12, 2)
+  commissionRatePercent    Decimal       @map("commission_rate_percent") @db.Decimal(5, 2)
+  currency                 String        @default("USD") @map("currency") @db.VarChar(3)
+  paymentStatus            PaymentStatus @default(PENDING) @map("payment_status")
+  escrowReleasedAt         DateTime?     @map("escrow_released_at")
+  paidAt                   DateTime?     @map("paid_at")
+  createdAt                DateTime      @default(now()) @map("created_at")
+  updatedAt                DateTime      @updatedAt @map("updated_at")
+
+  order    Order    @relation(fields: [orderId], references: [orderId], onDelete: Restrict)
+  customer User     @relation("CustomerPayments", fields: [customerId], references: [userId], onDelete: Restrict)
+  artwork  Artwork? @relation(fields: [artworkId], references: [artworkId], onDelete: Restrict)
+
+  @@index([orderId])
+  @@index([customerId])
+  @@index([artworkId])
+  @@index([paymentStatus])
+  @@index([createdAt])
+  @@map("payments")
+}
+
+model Shipment {
+  shipmentId               String         @id @default(uuid()) @map("shipment_id") @db.Uuid
+  orderId                  String         @map("order_id") @db.Uuid
+  carrier                  String         @map("carrier")
+  serviceLevel             String?        @map("service_level")
+  trackingNumber           String?        @map("tracking_number")
+  labelUrl                 String?        @map("label_url")
+  insuredValue             Decimal        @map("insured_value") @db.Decimal(12, 2)
+  shippingStatus           ShippingStatus @default(PENDING_PACKING) @map("shipping_status")
+  packingGuidelinesSentAt  DateTime?      @map("packing_guidelines_sent_at")
+  coaPdfUrl                String?        @map("coa_pdf_url")
+  invoicePdfUrl            String?        @map("invoice_pdf_url")
+  dispatchedAt             DateTime?      @map("dispatched_at")
+  deliveredAt              DateTime?      @map("delivered_at")
+  trackingEvents           Json           @default("[]") @map("tracking_events")
+  createdAt                DateTime       @default(now()) @map("created_at")
+  updatedAt                DateTime       @updatedAt @map("updated_at")
+
+  order    Order     @relation(fields: [orderId], references: [orderId], onDelete: Restrict)
+  disputes Dispute[]
+
+  @@index([orderId])
+  @@index([trackingNumber])
+  @@index([shippingStatus])
+  @@map("shipments")
+}
+
+// ============================================================================
+// Governance: Configurable Commission Settings & Dispute Resolution
+// ============================================================================
+
+model PlatformSetting {
+  key         String   @id @map("key")
+  value       String   @map("value")
+  description String?  @map("description")
+  updatedBy   String?  @map("updated_by") @db.Uuid
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  updater User? @relation("SettingUpdater", fields: [updatedBy], references: [userId], onDelete: SetNull)
+
+  @@index([updatedBy])
+  @@map("platform_settings")
+}
+
+model Dispute {
+  disputeId        String        @id @default(uuid()) @map("dispute_id") @db.Uuid
+  orderId          String        @map("order_id") @db.Uuid
+  shipmentId       String?       @map("shipment_id") @db.Uuid
+  openedByUserId   String        @map("opened_by_user_id") @db.Uuid
+  reason           String        @map("reason")
+  description      String        @map("description")
+  evidenceUrls     String[]      @default([]) @map("evidence_urls")
+  status           DisputeStatus @default(OPEN) @map("status")
+  resolutionNotes  String?       @map("resolution_notes")
+  resolvedByUserId String?       @map("resolved_by_user_id") @db.Uuid
+  resolvedAt       DateTime?     @map("resolved_at")
+  createdAt        DateTime      @default(now()) @map("created_at")
+  updatedAt        DateTime      @updatedAt @map("updated_at")
+
+  order      Order     @relation(fields: [orderId], references: [orderId], onDelete: Restrict)
+  shipment   Shipment? @relation(fields: [shipmentId], references: [shipmentId], onDelete: SetNull)
+  openedBy   User      @relation("DisputeOpener", fields: [openedByUserId], references: [userId], onDelete: Restrict)
+  resolvedBy User?     @relation("DisputeResolver", fields: [resolvedByUserId], references: [userId], onDelete: SetNull)
+
+  @@index([orderId])
+  @@index([shipmentId])
+  @@index([openedByUserId])
+  @@index([resolvedByUserId])
+  @@index([status])
+  @@map("disputes")
+}

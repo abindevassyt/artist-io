@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 48" fill="none" role="img" aria-label="Artist.io">
+  <rect x="2" y="4" width="40" height="40" rx="10" fill="#1C1917" />
+  <rect x="7" y="9" width="30" height="30" rx="6" stroke="#D97706" stroke-width="1.5" stroke-opacity="0.7" />
+  <path d="M15 33L22 14L29 33" stroke="#FAF8F5" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M17.5 27H26.5" stroke="#D97706" stroke-width="2.2" stroke-linecap="round" />
+  <circle cx="32" cy="14" r="2.5" fill="#D97706" />
+  <text x="54" y="32" font-family="Georgia, 'Times New Roman', serif" font-size="24" font-weight="700" letter-spacing="-0.02em" fill="#1C1917">
+    Artist<tspan fill="#B45309">.io</tspan>
+  </text>
+</svg>

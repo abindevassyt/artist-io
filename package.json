@@ -1,0 +1,43 @@
+{
+  "name": "artist-io",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Artist.io — Online Art Gallery & Marketplace with scientific discovery, fixed/variable pricing, split commissions, and insured shipping",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "npm run build:shared && concurrently -n api,web -c cyan,magenta \"npm run dev:api\" \"npm run dev:web\"",
+    "dev:api": "npm run dev --workspace=@art-gallery/api",
+    "dev:web": "npm run dev --workspace=@art-gallery/web",
+    "build": "npm run build:shared && npm run build:api && npm run build:web",
+    "build:shared": "npm run build --workspace=@art-gallery/shared",
+    "build:api": "npm run build --workspace=@art-gallery/api",
+    "build:web": "npm run build --workspace=@art-gallery/web",
+    "typecheck": "npm run typecheck --workspace=@art-gallery/shared && npm run typecheck --workspace=@art-gallery/api && npm run typecheck --workspace=@art-gallery/web",
+    "lint": "npm run lint --workspace=@art-gallery/shared && npm run lint --workspace=@art-gallery/api && npm run lint --workspace=@art-gallery/web",
+    "test": "npm test --workspace=@art-gallery/api",
+    "test:e2e": "playwright test",
+    "format": "prettier --write \"**/*.{ts,tsx,js,mjs,json,md,yml,yaml,css}\"",
+    "format:check": "prettier --check \"**/*.{ts,tsx,js,mjs,json,md,yml,yaml,css}\"",
+    "docker:up": "docker compose up -d",
+    "docker:down": "docker compose down",
+    "docker:logs": "docker compose logs -f",
+    "db:generate": "npm run prisma:generate --workspace=@art-gallery/api",
+    "db:validate": "npm run prisma:validate --workspace=@art-gallery/api",
+    "db:migrate": "npm run prisma:migrate:dev --workspace=@art-gallery/api",
+    "db:deploy": "npm run prisma:migrate:deploy --workspace=@art-gallery/api",
+    "db:seed": "npm run prisma:seed --workspace=@art-gallery/api"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.1",
+    "concurrently": "^9.1.2",
+    "prettier": "^3.4.2",
+    "typescript": "^5.7.3"
+  },
+  "engines": {
+    "node": ">=20.0.0",
+    "npm": ">=10.0.0"
+  }
+}
